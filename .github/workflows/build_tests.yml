@@ -9,7 +9,7 @@ jobs:
   build:
     uses: OpenVoiceOS/gh-automations/.github/workflows/build-tests.yml@dev
     with:
-      python_versions: '["3.10", "3.11", "3.12", "3.13"]'
+      python_versions: '["3.11", "3.12", "3.13"]'
       # the [e2e] extra pins the full bus-client 2.x stack (hivescope, hivemind-core,
       # policy plugins) as prerelease floors — no pre_install_pip / --pre needed
       install_extras: 'e2e'

@@ -112,7 +112,7 @@ workflows (referenced `@dev`):
 
 | Workflow | What it does |
 |---|---|
-| `build_tests` | Builds the sdist/wheel and runs `pytest tests/` with the `[e2e]` extra across Python 3.10–3.13 |
+| `build_tests` | Builds the sdist/wheel and runs `pytest tests/` with the `[e2e]` extra across Python 3.11–3.13 |
 | `coverage` | Coverage report for `hivemind_cli_terminal` |
 | `lint` | `ruff check` |
 | `license_tests` | License compliance (`license-check`) |
