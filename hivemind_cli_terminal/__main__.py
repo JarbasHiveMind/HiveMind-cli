@@ -48,14 +48,19 @@ def main():
         scanner = LocalDiscovery()
         for node in scanner.scan():
             print("Found HiveMind node: ", node.address)
+            scheme = "wss" if node.ssl else "ws"
             try:
-                bus = node.connect(args.access_key, args.password,
-                                   useragent=JarbasCliTerminal.platform,
-                                   self_signed=args.self_signed)
-                scanner.stop()
-                connect_to_hivemind(curses=not args.no_curses, bus=bus)
-            except Exception:
-                print("failed to connect!")
+                connect_to_hivemind(host=f"{scheme}://{node.host}",
+                                    port=node.port,
+                                    access_key=args.access_key,
+                                    password=args.password,
+                                    self_signed=args.self_signed,
+                                    curses=not args.no_curses)
+            except Exception as e:
+                print(f"failed to connect: {e}")
+                continue
+            scanner.stop()
+            return
         exit(2)
     elif not args.host.startswith("ws"):
         print("Invalid host, please specify a protocol")
