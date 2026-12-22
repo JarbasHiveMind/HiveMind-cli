@@ -1,118 +1,94 @@
-# Getting Started
+# Get the first answer
 
-This page walks you from zero to a working HiveMind CLI session. You need:
+<!-- agent-hint
+covers: the path from an empty machine to an answer in hivemind-cli against a local hivemind-core
+source: hivemind_cli_terminal/__main__.py, hivemind_cli_terminal/__init__.py
+generated: no
+verify: grep -q 'allow recognizer_loop:utterance' docs/getting-started.md && grep -q '"recognizer_loop:utterance"' hivemind_cli_terminal/__init__.py
+see: configuration.md
+-->
 
-- A machine running [HiveMind-core](https://github.com/JarbasHiveMind/HiveMind-core)
-  (the hive server).
-- A second machine (or the same machine) where you will run the CLI. No microphone,
-  no speaker, no special hardware.
+This page starts a server, adds a client, stores the identity and connects. The server and the client can be the same
+machine. In that case, use `127.0.0.1` as the server address. Both need Python 3.11 or later.
 
----
-
-## 1. Install
-
-```bash
-pip install HiveMind-cli
-```
-
-Verify the entry point is available:
+## 1. Install the server
 
 ```bash
-hivemind-cli --help
+uv venv && source .venv/bin/activate
+uv pip install --prerelease=allow hivemind-core
 ```
 
----
+`hivemind-core` sends commands to an OpenVoiceOS message bus at `127.0.0.1:8181`. To get answers, run
+[OpenVoiceOS](https://github.com/OpenVoiceOS/ovos-core) with its skills on the server machine. The CLI connects without
+it.
 
-## 2. Get an access key
+## 2. Add a client
 
-Credentials are issued on the **server** side. SSH into the machine running
-HiveMind-core and run:
+A new client may send nothing until you permit message types.
 
 ```bash
-hivemind-core add-client
+hivemind-core add-client --name my-cli --allow recognizer_loop:utterance
 ```
 
-The command prints an **Access Key** and a **Password**. Copy both. You will pass
-them to the CLI.
+The output ends with these lines:
 
----
+```text
+Node ID: 1
+Friendly Name: my-cli
+Access Key: <access_key>
+Password: <password>
+Allowed Message Types: recognizer_loop:utterance
+```
 
-## 3. Connect
+## 3. Start the server
 
 ```bash
-hivemind-cli \
-  --access-key <your-access-key> \
-  --password <your-password> \
-  --host wss://192.168.1.10
+hivemind-core listen
 ```
 
-Replace `192.168.1.10` with the IP or hostname of your hive node. Use `wss://` for
-TLS connections (the default HiveMind-core setup) or `ws://` for plain WebSocket
-(local testing without TLS).
+The server listens on port 5678. The log ends with `ws listener started`.
 
-The host **must** include the protocol prefix. If you omit it the CLI exits with a
-hint:
+## 4. Install the CLI
 
-```
-Invalid host, please specify a protocol
-ws://192.168.1.10 or wss://192.168.1.10
+```bash
+uv venv && source .venv/bin/activate
+uv pip install --prerelease=allow HiveMind-cli
 ```
 
-If you omit `--host` entirely, the CLI asks whether to scan the local network for a
-HiveMind node via UDP broadcast:
+## 5. Store the identity
 
+Use the app name `hivemind-cli`.
+
+```bash
+hivemind-client --app hivemind-cli set-identity \
+  --key <access_key> --password <password> --host <server_address>
 ```
-You did not specify a host to connect
-scan for node and attempt to connect? y/n:
+
+The last line of the output is:
+
+```text
+identity saved: /home/<user>/.config/hivemind/hivemind-cli/_identity.json
 ```
 
----
+The CLI takes the password from this file. You must give `--access-key` and `--host` on each start.
 
-## 4. Send your first utterance
+## 6. Connect
 
-Once connected you see the curses interface:
-
+```bash
+hivemind-cli --access-key <access_key> --host ws://<server_address>
 ```
+
+The CLI opens a text screen with an `Input >` line. Type a command and press Enter:
+
+```text
 === JarbasCursesTerminalV0.5 ===
-Input >
-```
-
-Type any utterance and press **Enter**:
-
-```
-Input > what time is it
-```
-
-The hive processes the utterance and speaks the response back. It appears in the
-message pane:
-
-```
 You > what time is it
-Mycroft > It's 3:45 PM.
+Mycroft > Hello from the test responder.
 ```
 
-You are now talking to your hive.
+The answer in this example comes from a test program on the message bus. With OpenVoiceOS, the skill gives the answer.
+
+Press Ctrl-C to stop. Python prints a `KeyboardInterrupt` traceback when it stops.
 
 ---
-
-## 5. Exit
-
-Press **Ctrl-C** to disconnect and exit.
-
----
-
-## What just happened
-
-1. The CLI connected to the hive over WebSocket using your access key and password.
-2. Your typed line was wrapped in a `recognizer_loop:utterance` HiveMessage and
-   sent to the hive.
-3. The hive ran intent matching and skill execution on the server side.
-4. The skill's `speak()` call produced a `speak` message that traveled back over
-   the WebSocket.
-5. The CLI rendered it in the message pane.
-
-No audio ever left your machine. See [Architecture](architecture.md) for the full
-picture of what happens on the wire.
-
----
-[Home](index.md) · [Configuration →](configuration.md)
+[Home](index.md) · [Next →](configuration.md)

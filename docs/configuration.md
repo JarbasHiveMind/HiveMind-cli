@@ -1,112 +1,43 @@
-# Configuration
+# Command options and identity
 
-## CLI flags
+<!-- agent-hint
+covers: the options of hivemind-cli and the identity file
+source: hivemind_cli_terminal/__main__.py, hivemind_cli_terminal/__init__.py
+generated: no
+verify: for o in access-key password host port no-curses self-signed; do grep -q "\-\-$o" docs/configuration.md && grep -q "add_argument(\"--$o\"" hivemind_cli_terminal/__main__.py || exit 1; done
+see: usage.md
+-->
 
-All options are passed directly to `hivemind-cli`.
+This page lists the settings of `hivemind-cli`.
 
-### `--access-key` *(required)*
+## Options
 
-The client access key issued by `hivemind-core add-client`. The CLI passes it
-verbatim to `HiveMessageBusClient` as the identity credential. There is no
-default. The CLI refuses to start without it.
+| Option | Default | Effect |
+| :--- | :--- | :--- |
+| `--access-key` | none, necessary | Access key of the client |
+| `--password` | identity file | Password of the client |
+| `--host` | none | Server address with `ws://` or `wss://`. Without it, the CLI offers a [network scan](usage.md). |
+| `--port` | 5678 | Server port. The port in the identity file has no effect. |
+| `--no-curses` | off | Read lines from standard input and print the answers |
+| `--self-signed` | off | Accept a self-signed TLS certificate |
 
-### `--password`
+The CLI sends commands with the language `en-us`. No option changes it.
 
-Optional password associated with the access key. Default: `None`. Omit if the
-client was created without a password.
+## Identity file
 
-### `--host`
+`hivemind-client --app hivemind-cli set-identity` writes `~/.config/hivemind/hivemind-cli/_identity.json`.
+With the password there, you can omit `--password`, which also keeps it out of your shell history.
 
-WebSocket URI of the hive node, **including the protocol**:
+You can also connect without `set-identity`: give `--access-key` and `--password`. The CLI creates its keys in the same
+directory.
 
-```
-ws://192.168.1.10        # plain WebSocket
-wss://192.168.1.10       # WebSocket over TLS
-ws://127.0.0.1           # loopback (local testing)
-```
+Each access key belongs to one device. The server pins the key of the first device that connects with it. Add one client
+for each device.
 
-The CLI validates the prefix at startup and exits with code `1` if it is missing.
+## TLS
 
-If `--host` is omitted entirely, the CLI prompts for a local-network scan using
-`hivemind_presence.LocalDiscovery` (UDP broadcast). Answering `y` starts the scan.
-The CLI prints each discovered node and attempts a connection.
-
-### `--port`
-
-WebSocket port number. Default: `5678`. Override when HiveMind-core is configured to
-listen on a non-standard port.
-
-```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --port 8181
-```
-
-### `--no-curses`
-
-Disables the curses split-pane interface. The CLI falls back to simple
-stdin/stdout:
-
-- Responses are printed as ` Mycroft: <utterance>`.
-- Input prompt is `ask mycroft:` followed by a blocking `input()` call.
-
-Use this flag when:
-
-- The terminal does not support curses (limited SSH environments, serial consoles).
-- You want to pipe utterances from a file or another process.
-- You are capturing output in a script.
-
-```bash
-echo "what time is it" | hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses
-```
-
-Note: if `curses` is not importable (not installed), the CLI prints
-`WARNING: curses interface not available` at startup and `JarbasCursesTerminal` is
-aliased to `JarbasCliTerminal`, so `--no-curses` is redundant in that environment.
-
-### `--self-signed`
-
-Accept self-signed TLS certificates on `wss://` connections. Disabled by default
-(certificates are verified). Use this on private/homelab deployments where you
-generated your own certificate:
-
-```bash
-hivemind-cli --access-key <key> --host wss://192.168.1.10 --self-signed
-```
+With `wss://`, the CLI examines the certificate. `--self-signed` stops that examination. Use `ws://` only on a network
+that you trust.
 
 ---
-
-## wss vs ws
-
-| Scheme | When to use |
-|---|---|
-| `wss://` | Production, any deployment where traffic leaves the local machine. Certificate verification is on by default. Add `--self-signed` for home CAs. |
-| `ws://` | Local development only (`ws://127.0.0.1`). Never send credentials over unencrypted WebSocket on a shared network. |
-
-HiveMind-core listens on port `5678` for both schemes by default. The client
-chooses the scheme.
-
----
-
-## Scripting with `--no-curses`
-
-The plain mode reads one line at a time from stdin and writes responses to stdout,
-making it composable with standard Unix tools.
-
-Send a single utterance non-interactively:
-
-```bash
-printf "set a timer for 5 minutes\n" \
-  | hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses
-```
-
-Batch a list of utterances from a file:
-
-```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses < utterances.txt
-```
-
-The process reads until stdin closes. It does not handle `EOFError`, so it ends
-with a traceback rather than a clean exit. Add `2>/dev/null` if the traceback
-gets in the way.
-
----
-[← Getting started](getting-started.md) · [Home](index.md) · [Architecture →](architecture.md)
+[← Getting started](getting-started.md) · [Home](index.md) · [Next →](usage.md)

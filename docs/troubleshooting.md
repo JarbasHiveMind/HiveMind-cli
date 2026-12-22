@@ -1,141 +1,67 @@
 # Troubleshooting
 
----
+<!-- agent-hint
+covers: the error messages of hivemind-cli and their repairs
+source: hivemind_cli_terminal/__main__.py
+generated: no
+verify: grep -q 'Invalid host, please specify a protocol' docs/troubleshooting.md && grep -q 'Invalid host, please specify a protocol' hivemind_cli_terminal/__main__.py
+see: development.md
+-->
 
-## The CLI exits immediately with "Invalid host, please specify a protocol"
+Find the message that you see.
 
-**Cause:** `--host` was given without a protocol prefix.
+## `Invalid host, please specify a protocol`
 
-**Fix:** Always include `ws://` or `wss://`:
+`--host` has no `ws://` or `wss://` at the start. Add one.
 
-```bash
-# wrong
-hivemind-cli --access-key <key> --host 192.168.1.10
+## `NodeIdentity not set`
 
-# correct
-hivemind-cli --access-key <key> --host wss://192.168.1.10
-```
+The CLI has no password. Run `set-identity` with `--app hivemind-cli`, or give `--password`.
 
----
+## `HiveMind refused this identity: handshake failure: InvalidTag`
 
-## Cannot connect: connection refused or timeout
+The password is wrong for this access key. The CLI tries three times and stops.
 
-**Check the port.** HiveMind-core defaults to `5678`. If your server uses a
-different port, pass `--port`:
+## `client Noise static key contradicts the pinned key`
 
-```bash
-hivemind-cli --access-key <key> --host ws://192.168.1.10 --port 8181
-```
-
-**Check the host is reachable.** Ping the server and verify HiveMind-core is
-running:
+A different device, or a device with a new home directory, uses this access key. Add a new client for it, or clear the
+pin on the server:
 
 ```bash
-ping 192.168.1.10
-ssh user@192.168.1.10 -- systemctl status hivemind
+hivemind-core reset-noise-pin <node_id>
 ```
 
-**Check the firewall.** Port 5678 (or your custom port) must be open for inbound
-TCP on the server.
+## The server key changed
 
----
-
-## SSL / TLS errors on `wss://`
-
-**Certificate verification failure.** If HiveMind-core uses a self-signed
-certificate, add `--self-signed`:
+The CLI pins the server key at the first connection. After a new installation of the server, run:
 
 ```bash
-hivemind-cli --access-key <key> --host wss://192.168.1.10 --self-signed
+hivemind-client --app hivemind-cli forget-server
 ```
 
-Without this flag, the underlying WebSocket library rejects certificates that are
-not signed by a trusted CA.
+## `CERTIFICATE_VERIFY_FAILED`
 
-**Hostname mismatch.** If the certificate is issued for a hostname and you are
-connecting by IP, either:
-- Connect by hostname: `wss://myhive.local`
-- Or use `--self-signed` (which disables hostname verification as well as CA
-  verification).
+The server has a self-signed certificate. Add `--self-signed`.
 
----
+## Connection refused or no connection
 
-## Authentication failure
+Make sure that `hivemind-core listen` runs, that `--port` is correct and that the firewall of the server permits the
+port.
 
-**Wrong access key or password.** Verify that the values printed by
-`hivemind-core add-client` are copied exactly (no trailing spaces, no quotes).
+## No answer
 
-**Client not registered.** The access key must correspond to a client registered on
-the hive node you are connecting to. Keys are not portable across nodes.
+1. Make sure that the client may send `recognizer_loop:utterance`. On the server:
+   `hivemind-core allow-msg recognizer_loop:utterance <node_id>`.
+2. Make sure that OpenVoiceOS runs on the server and has a skill for the command.
+3. Read the server log. It names each message that it refuses.
 
-**Re-issue credentials:**
+## The screen is wrong over SSH
+
+Set the terminal type, or use plain mode:
 
 ```bash
-hivemind-core add-client
-```
-
-Then reconnect with the new key and password.
-
----
-
-## No response from the hive
-
-**The hive is connected but not answering.** This usually means:
-
-- The utterance was not matched by any skill. Try a basic built-in utterance such as
-  `what time is it`.
-- The skill handling the utterance crashed on the server side. Check HiveMind-core
-  logs on the server.
-- The `speak` message is not being routed back. Confirm that the hive node's bridge
-  is configured to relay `speak` messages to clients.
-
----
-
-## Curses rendering issues over SSH
-
-**Garbled display or `curses` errors.** This is usually a `TERM` environment
-variable mismatch.
-
-```bash
-TERM=xterm-256color hivemind-cli --access-key <key> --host ws://127.0.0.1
-```
-
-**Fallback:** Use `--no-curses` for a plain stdin/stdout interface that works in any
-terminal:
-
-```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses
-```
-
-**curses not available.** If `curses` is not importable (some minimal Python
-installs), the library prints a warning at import time:
-
-```
-WARNING: curses interface not available
-```
-
-In this case `JarbasCursesTerminal` is aliased to `JarbasCliTerminal` automatically.
-The `--no-curses` flag is redundant but harmless.
-
----
-
-## Local-network scan finds no nodes
-
-**Cause:** The hive node does not have presence/discovery enabled, or UDP broadcast
-is blocked on the network.
-
-**Fix:** Specify `--host` explicitly instead of relying on discovery:
-
-```bash
-hivemind-cli --access-key <key> --host ws://192.168.1.10
+TERM=xterm-256color hivemind-cli --access-key <access_key> --host ws://127.0.0.1
 ```
 
 ---
-
-## "Scan aborted and host not specified, exiting" (exit code 2)
-
-You answered `n` (or anything not starting with `y`) when asked whether to scan.
-Either re-run with `--host`, or run again and answer `y` to the scan prompt.
-
----
-[← Development & Testing](development.md) · [Home](index.md)
+[← Architecture](architecture.md) · [Home](index.md) · [Next →](development.md)
