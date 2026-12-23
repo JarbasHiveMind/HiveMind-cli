@@ -25,7 +25,7 @@ dependencies = [
 # --pre flag required.
 e2e = [
     "pytest",
-    "hivescope>=0.8.0a1",
+    "hivescope>=0.9.1a1",
     "hivemind-core>=4.13.18a1",
     "hivemind-plugin-manager>=0.9.0a7",
     "hivemind-ovos-agent-plugin>=0.3.10a1",
