@@ -23,7 +23,8 @@ class JarbasCliTerminal(Thread):
                  port=5678,
                  password=None,
                  self_signed=False,
-                 lang="en-us", bus=None, identity=None):
+                 lang="en-us", bus=None, identity=None,
+                 handshake_max_retries=None):
         super().__init__()
         self.lang = lang
 
@@ -36,7 +37,13 @@ class JarbasCliTerminal(Thread):
                                             self_signed=self_signed,
                                             identity=identity or NodeIdentity(app_name="hivemind-cli"))
 
-            self.bus.connect()
+            try:
+                # None waits for the server forever
+                self.bus.connect(handshake_max_retries=handshake_max_retries)
+            except Exception:
+                # or its thread continues to connect to this server
+                self.bus.close()
+                raise
 
         self.bus.on_mycroft("speak", self.handle_speak)
 

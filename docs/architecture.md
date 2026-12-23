@@ -40,13 +40,18 @@ password, self_signed)` from `hivemind_bus_client`. The client library handles t
 WebSocket handshake, access-key authentication, and optional TLS certificate
 validation. `bus.connect()` blocks until the handshake completes.
 
-If a pre-connected `bus` object is passed in (used by the local-network scan path),
-the constructor skips this step and reuses the existing connection.
+With `--host`, the client waits for the server without a limit. The local-network
+scan uses the same constructor with the address that it found, and passes
+`handshake_max_retries=1`. If the handshake then fails, the constructor closes the
+bus and raises, and the scan tries the next server.
+
+A program can pass a connected `bus` object. The constructor then skips this step
+and uses that connection.
 
 ```python
 self.bus = HiveMessageBusClient(access_key, host=host, port=port,
                                 password=password, self_signed=self_signed)
-self.bus.connect()
+self.bus.connect(handshake_max_retries=handshake_max_retries)
 ```
 
 ---
@@ -141,8 +146,8 @@ JarbasCliTerminal.platform    = "JarbasCliTerminalV0.5"
 JarbasCursesTerminal.platform = "JarbasCursesTerminalV0.5"
 ```
 
-This string is passed as `useragent` during the local-scan connection path, which
-lets the hive node log the connecting client type.
+The curses interface shows this string in its header. The client does not send it
+to the server.
 
 ---
 

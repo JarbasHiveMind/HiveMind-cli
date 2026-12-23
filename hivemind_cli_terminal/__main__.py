@@ -8,21 +8,24 @@ def connect_to_hivemind(access_key=None,
                         password=None,
                         curses=False,
                         self_signed=False,
-                        bus=None):
+                        bus=None,
+                        handshake_max_retries=None):
     if curses:
         terminal = JarbasCursesTerminal(access_key,
                                         host=host,
                                         port=port,
                                         self_signed=self_signed,
                                         password=password,
-                                        bus=bus)
+                                        bus=bus,
+                                        handshake_max_retries=handshake_max_retries)
     else:
         terminal = JarbasCliTerminal(access_key,
                                      host=host,
                                      port=port,
                                      self_signed=self_signed,
                                      password=password,
-                                     bus=bus)
+                                     bus=bus,
+                                     handshake_max_retries=handshake_max_retries)
     # this is a thread, can be set as a daemon
     terminal.start()
 
@@ -55,7 +58,8 @@ def main():
                                     access_key=args.access_key,
                                     password=args.password,
                                     self_signed=args.self_signed,
-                                    curses=not args.no_curses)
+                                    curses=not args.no_curses,
+                                    handshake_max_retries=1)
             except Exception as e:
                 print(f"failed to connect: {e}")
                 continue
