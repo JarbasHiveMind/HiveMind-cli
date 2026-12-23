@@ -130,7 +130,8 @@ sets up three windows:
 
 `curses.echo()` is set so typed characters appear on screen. After each `getstr()`
 call, the input is decoded from bytes to UTF-8, echoed into `msg_box` as
-`You > <utterance>`, and passed to `say()`.
+`You > <utterance>`, and passed to `ask()`, which calls `say()` and prints a line
+when there is no connection.
 
 Incoming `speak` messages are handled in a separate thread (the `HiveMessageBusClient`
 event loop) and update `msg_box` directly. `_refresh()` is called after every write.

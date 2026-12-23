@@ -71,10 +71,8 @@ hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses \
   > responses.txt
 ```
 
-The reader loop is `while True: input()` with no `EOFError` handling, so the
-process ends with a traceback when the piped input runs out. The responses are
-already written at that point; ignore the traceback or drop it with
-`2>/dev/null`.
+The process stops with exit code `0` when the piped input runs out. Lines about
+the connection go to stderr, so they are not in `responses.txt`.
 
 Automated regression test pattern:
 
