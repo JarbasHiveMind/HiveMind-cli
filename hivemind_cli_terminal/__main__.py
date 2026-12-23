@@ -8,21 +8,24 @@ def connect_to_hivemind(access_key=None,
                         password=None,
                         curses=False,
                         self_signed=False,
-                        bus=None):
+                        bus=None,
+                        handshake_max_retries=None):
     if curses:
         terminal = JarbasCursesTerminal(access_key,
                                         host=host,
                                         port=port,
                                         self_signed=self_signed,
                                         password=password,
-                                        bus=bus)
+                                        bus=bus,
+                                        handshake_max_retries=handshake_max_retries)
     else:
         terminal = JarbasCliTerminal(access_key,
                                      host=host,
                                      port=port,
                                      self_signed=self_signed,
                                      password=password,
-                                     bus=bus)
+                                     bus=bus,
+                                     handshake_max_retries=handshake_max_retries)
     # this is a thread, can be set as a daemon
     terminal.start()
 
@@ -48,14 +51,20 @@ def main():
         scanner = LocalDiscovery()
         for node in scanner.scan():
             print("Found HiveMind node: ", node.address)
+            scheme = "wss" if node.ssl else "ws"
             try:
-                bus = node.connect(args.access_key, args.password,
-                                   useragent=JarbasCliTerminal.platform,
-                                   self_signed=args.self_signed)
-                scanner.stop()
-                connect_to_hivemind(curses=not args.no_curses, bus=bus)
-            except Exception:
-                print("failed to connect!")
+                connect_to_hivemind(host=f"{scheme}://{node.host}",
+                                    port=node.port,
+                                    access_key=args.access_key,
+                                    password=args.password,
+                                    self_signed=args.self_signed,
+                                    curses=not args.no_curses,
+                                    handshake_max_retries=1)
+            except Exception as e:
+                print(f"failed to connect: {e}")
+                continue
+            scanner.stop()
+            return
         exit(2)
     elif not args.host.startswith("ws"):
         print("Invalid host, please specify a protocol")
