@@ -59,11 +59,11 @@ def scan(tmp_path, monkeypatch):
     Returns the clients that it made, and how many times the scan stopped.
     """
     buses, stops = [], []
-    client = hivemind_cli_terminal.HiveMessageBusClient
 
-    def build_client(*args, **kwargs):
-        buses.append(client(*args, **kwargs))
-        return buses[-1]
+    class Client(hivemind_cli_terminal.Client):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            buses.append(self)
 
     def run(*addresses):
         class Scanner:
@@ -91,7 +91,7 @@ def scan(tmp_path, monkeypatch):
         assert not cli.is_alive(), "the CLI still waits for a server"
         return buses, stops
 
-    monkeypatch.setattr(hivemind_cli_terminal, "HiveMessageBusClient", build_client)
+    monkeypatch.setattr(hivemind_cli_terminal, "Client", Client)
     monkeypatch.setattr(hivemind_cli_terminal, "NodeIdentity", lambda app_name: NodeIdentity(
         identity_file=JsonStorage(str(tmp_path / f"{app_name}.json"))))
     monkeypatch.setattr(sys, "argv", [
