@@ -80,8 +80,9 @@ The CLI prints this line once for each type. You do not have to connect again.
 
 ## The CLI prints `not sent: there is no connection to HiveMind`
 
-The connection was lost. The CLI connects again by itself when the server is
-back. Then type the question again.
+The connection was lost. The CLI tries to connect again and prints `connected to
+HiveMind again`. Then type the question again. When the server gave a reason, the
+line about the lost connection shows it.
 
 ---
 
@@ -95,6 +96,15 @@ password, wait 60 seconds and start the CLI again.
 
 **Wrong access key or password.** Verify that the values printed by
 `hivemind-core add-client` are copied exactly (no trailing spaces, no quotes).
+
+**`client Noise static key contradicts the pinned key`.** The server accepts only
+the identity that used the access key first. Another application or an earlier
+installation used it. Make a new access key for the CLI with
+`hivemind-core add-client`, or run `hivemind-core reset-noise-pin <client id>` on
+the server. After the reset, the server accepts the next identity that connects.
+
+**The refusal comes during a session.** The CLI prints the reason. Press Enter to
+stop.
 
 **Client not registered.** The access key must correspond to a client registered on
 the hive node you are connecting to. Keys are not portable across nodes.

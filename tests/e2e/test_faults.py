@@ -4,15 +4,21 @@ The server is a real hivemind-core on the loopback interface. Only the
 keyboard is replaced.
 """
 import logging
+import os
+import pty
+import re
 import socket
+import subprocess
 import sys
 import threading
 import time
 
 import pytest
+from hivemind_bus_client.client import HiveMessageBusClient
 from hivemind_bus_client.identity import NodeIdentity
 from hivescope.topology import TopologyBuilder
 from json_database import JsonStorage
+from ovos_utils.fakebus import FakeBus
 from ovos_utils.log import LOG
 
 import hivemind_cli_terminal
@@ -27,9 +33,10 @@ QUESTION = "recognizer_loop:utterance"
 def start_hive():
     builders = []
 
-    def start(allowed=(QUESTION, "speak")):
+    def start(allowed=(QUESTION, "speak"), port=0):
         builder = TopologyBuilder()
         master = builder.add_master("M0", use_loopback=True)
+        master.network_protocol.port = port
         master.register_satellite(key=ACCESS_KEY, password=PASSWORD,
                                   allowed_types=list(allowed))
         builder.start_all()
@@ -52,7 +59,7 @@ def cli(tmp_path, monkeypatch, capsys):
     """
     buses, opened = [], []
 
-    class Client(hivemind_cli_terminal.HiveMessageBusClient):
+    class Client(hivemind_cli_terminal.Client):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             buses.append(self)
@@ -61,7 +68,7 @@ def cli(tmp_path, monkeypatch, capsys):
             opened.append(1)
             super().on_open(*args)
 
-    monkeypatch.setattr(hivemind_cli_terminal, "HiveMessageBusClient", Client)
+    monkeypatch.setattr(hivemind_cli_terminal, "Client", Client)
     monkeypatch.setattr(hivemind_cli_terminal, "NodeIdentity", lambda app_name: NodeIdentity(
         identity_file=JsonStorage(str(tmp_path / f"{app_name}.json"))))
     websocket_log = logging.getLogger("websocket")
@@ -154,13 +161,13 @@ def test_a_refusal_during_the_session_ends_with_an_error(start_hive, cli):
 
 def test_a_wrong_password_stops_the_cli_and_names_the_wait(start_hive, cli):
     hive = start_hive()
-    for _ in range(8):
+    for attempt in range(8):
         cli.opened.clear()
         code, shown = cli(hive.port, password="another_password")
         assert code == 1
         assert "Traceback" not in shown
         assert len(shown.splitlines()) == 1, shown
-        if "too many failed handshakes" in shown:
+        if attempt and "too many failed handshakes" in shown:
             break
         assert "the password is wrong" in shown
         # the client can connect again before the CLI reads the cause
@@ -177,3 +184,161 @@ def test_a_server_with_no_tls_is_named(cli, monkeypatch):
     assert "no TLS connection to wss://127.0.0.1" in shown
     assert "use ws://" in shown
     assert len(shown.splitlines()) == 1
+
+
+def _close_each_session(hive, code, reason):
+    """Let the server close each connection at the end of its handshake.
+
+    Returns a function that ends this.
+    """
+    protocol = hive.hm_protocol
+    finish = protocol._finish_noise_handshake
+    protocol._finish_noise_handshake = lambda client: client.disconnect(code, reason)
+    return lambda: setattr(protocol, "_finish_noise_handshake", finish)
+
+
+def _disconnect(hive, code, reason):
+    for connection in list(hive.hm_protocol.clients.values()):
+        connection.disconnect(code, reason)
+
+
+def test_an_access_key_of_another_application_gets_the_reason_and_the_repair(
+        start_hive, cli, tmp_path):
+    hive = start_hive()
+    other = HiveMessageBusClient(
+        ACCESS_KEY, host="ws://127.0.0.1", port=hive.port, password=PASSWORD,
+        identity=NodeIdentity(identity_file=JsonStorage(str(tmp_path / "other" / "id.json"))))
+    try:
+        other.connect(FakeBus(), handshake_max_retries=1)
+        _until(hive.connected_peers)
+    finally:
+        other.close()
+
+    code, shown = cli(hive.port, "question")
+    assert code == 1
+    assert "client Noise static key contradicts the pinned key" in shown
+    assert "hivemind-core reset-noise-pin <client id>" in shown
+    assert "a new access key" in shown
+    assert "password" not in shown
+    assert len(shown.splitlines()) == 1, shown
+
+
+def test_a_reason_that_the_server_repeats_stops_the_cli(start_hive, cli):
+    hive = start_hive()
+    _close_each_session(hive, 1008, "not on this server")
+    code, shown = cli(hive.port, "question")
+    assert code == 1
+    assert "Error: HiveMind refused this client: not on this server" in shown
+    assert len(shown.splitlines()) == 1, shown
+    assert len(cli.opened) == 2
+
+
+def test_a_reason_that_can_pass_is_shown_until_the_server_accepts(start_hive, cli):
+    hive = start_hive()
+    accept = _close_each_session(hive, 1011, "client database unavailable")
+
+    def repair():
+        _until(lambda: len(cli.opened) >= 2, 30)
+        accept()
+
+    threading.Thread(target=repair, daemon=True).start()
+    code, shown = cli(hive.port)
+    assert code == 0
+    assert shown.count("HiveMind closed the connection: 'client database "
+                       "unavailable'. The client tries to connect again.") == 1
+    assert shown.count("ask mycroft:") == 1
+
+
+@pytest.mark.parametrize("reason, line", [
+    ("", "connection to HiveMind lost, the client tries to connect again."),
+    ("maintenance", "HiveMind closed the connection: 'maintenance'. "
+                    "The client tries to connect again."),
+])
+def test_a_lost_connection_and_the_new_one_are_shown(start_hive, cli, reason, line):
+    hive = start_hive()
+    heard = threading.Event()
+    hive.agent_protocol.bus.once(QUESTION, lambda message: heard.set())
+
+    def drop():
+        cli.buses[0].retry = 0.1
+        _disconnect(hive, 1011, reason)
+        _until(lambda: len(cli.opened) == 2)
+        _until(cli.buses[0].handshake_event.is_set)
+        time.sleep(1)  # the line comes after the answer of the server
+
+    code, shown = cli(hive.port, drop, "question", lambda: heard.wait(15))
+    assert code == 0
+    assert heard.is_set()
+    assert [shown.count(text) for text in (line, "connected to HiveMind again")] == [1, 1]
+    assert shown.index(line) < shown.index("connected to HiveMind again")
+
+
+def test_a_key_that_the_server_removes_is_a_refusal(start_hive, cli):
+    hive = start_hive()
+
+    def remove():
+        cli.buses[0].retry = 0.1
+        hive.hm_protocol.db.delete_client(ACCESS_KEY)
+        _disconnect(hive, 1000, "")
+        _until(lambda: cli.buses[0]._auth_rejected)
+        time.sleep(0.5)
+
+    code, shown = cli(hive.port, remove, "question")
+    assert code == 1
+    assert shown.count("the client tries to connect again.") == 1
+    assert shown.count("Press Enter to stop.") == 1
+    assert "'invalid api key'" not in shown
+
+
+def test_the_cli_waits_for_a_server_that_starts_later(start_hive, cli):
+    with socket.create_server(("127.0.0.1", 0)) as unused:
+        port = unused.getsockname()[1]
+    late = threading.Thread(
+        target=lambda: (time.sleep(8), start_hive(port=port)), daemon=True)
+    late.start()
+    code, shown = cli(port)
+    late.join(15)
+    assert code == 0
+    assert shown.count(f"no connection to ws://127.0.0.1:{port} yet") == 1
+    assert "ask mycroft:" in shown
+
+
+def test_enter_stops_the_curses_interface_after_a_refusal(start_hive, tmp_path):
+    """The CLI runs in a real terminal of its own."""
+    hive = start_hive()
+    screen, terminal = pty.openpty()
+    shown = []
+
+    def read():
+        try:
+            while data := os.read(screen, 4096):
+                shown.append(data.decode(errors="replace"))
+        except OSError:  # the CLI ended
+            pass
+
+    def text():
+        # without the control sequences and the line ends of the screen
+        return re.sub(r"\x1b[\[(][0-9;?]*[A-Za-z]|\s", "", "".join(shown))
+
+    process = subprocess.Popen(
+        [sys.executable, "-m", "hivemind_cli_terminal", "--access-key", ACCESS_KEY,
+         "--password", PASSWORD, "--host", "ws://127.0.0.1", "--port", str(hive.port)],
+        stdin=terminal, stdout=terminal, stderr=terminal,
+        env={**os.environ, "TERM": "xterm", "COLUMNS": "200", "LINES": "40",
+             "HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path / "config")})
+    os.close(terminal)
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        _until(lambda: "Input>" in text(), 60)
+        hive.hm_protocol.db.delete_client(ACCESS_KEY)
+        _disconnect(hive, 1000, "")
+        _until(lambda: "PressEntertostop." in text(), 60)
+        os.write(screen, b"\n")
+        assert process.wait(15) == 1
+        reader.join(5)
+        assert "Error:HiveMindrefusedthisclient:invalidapikey" in text()
+    finally:
+        process.kill()
+        process.wait()
+        os.close(screen)
