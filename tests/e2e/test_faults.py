@@ -3,6 +3,7 @@
 The server is a real hivemind-core on the loopback interface. Only the
 keyboard is replaced.
 """
+import itertools
 import logging
 import os
 import pty
@@ -186,14 +187,15 @@ def test_a_server_with_no_tls_is_named(cli, monkeypatch):
     assert len(shown.splitlines()) == 1
 
 
-def _close_each_session(hive, code, reason):
+def _close_each_session(hive, code, *reasons):
     """Let the server close each connection at the end of its handshake.
 
     Returns a function that ends this.
     """
     protocol = hive.hm_protocol
     finish = protocol._finish_noise_handshake
-    protocol._finish_noise_handshake = lambda client: client.disconnect(code, reason)
+    reasons = itertools.cycle(reasons)
+    protocol._finish_noise_handshake = lambda client: client.disconnect(code, next(reasons))
     return lambda: setattr(protocol, "_finish_noise_handshake", finish)
 
 
@@ -214,21 +216,30 @@ def test_an_access_key_of_another_application_gets_the_reason_and_the_repair(
     finally:
         other.close()
 
-    code, shown = cli(hive.port, "question")
-    assert code == 1
-    assert "client Noise static key contradicts the pinned key" in shown
-    assert "hivemind-core reset-noise-pin <client id>" in shown
-    assert "a new access key" in shown
-    assert "password" not in shown
-    assert len(shown.splitlines()) == 1, shown
+    # the server gives other reasons from the second start: the client then
+    # knows the key of the server, and starts with KKpsk0
+    for start in range(4):
+        cli.opened.clear()
+        code, shown = cli(hive.port, "question")
+        assert code == 1
+        assert "hivemind-core reset-noise-pin <client id>" in shown
+        assert "a new access key" in shown
+        assert len(shown.splitlines()) == 1, shown
+        assert len(cli.opened) <= 2
+        if start == 0:
+            assert "client Noise static key contradicts the pinned key" in shown
+            assert "password" not in shown
 
 
-def test_a_reason_that_the_server_repeats_stops_the_cli(start_hive, cli):
+@pytest.mark.parametrize("reasons", [
+    ["not on this server"], ["not on this server", "invalid message"], [""]])
+def test_a_second_refusal_stops_the_cli(start_hive, cli, reasons):
     hive = start_hive()
-    _close_each_session(hive, 1008, "not on this server")
+    _close_each_session(hive, 1008, *reasons)
     code, shown = cli(hive.port, "question")
     assert code == 1
-    assert "Error: HiveMind refused this client: not on this server" in shown
+    expected = "; ".join(reasons) or "the server gave no reason"
+    assert f"Error: HiveMind refused this client: {expected}. Check" in shown
     assert len(shown.splitlines()) == 1, shown
     assert len(cli.opened) == 2
 

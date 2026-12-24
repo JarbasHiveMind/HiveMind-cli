@@ -92,7 +92,8 @@ The CLI prints the reason and stops with exit code `1`.
 
 **`too many failed handshakes`.** After 5 failed handshakes in 60 seconds, the
 server refuses the access key, also with the correct password. Correct the
-password, wait 60 seconds and start the CLI again.
+password, wait 60 seconds and start the CLI again. When the password is correct,
+another application can be the cause: see the pinned key below.
 
 **Wrong access key or password.** Verify that the values printed by
 `hivemind-core add-client` are copied exactly (no trailing spaces, no quotes).
@@ -102,6 +103,8 @@ the identity that used the access key first. Another application or an earlier
 installation used it. Make a new access key for the CLI with
 `hivemind-core add-client`, or run `hivemind-core reset-noise-pin <client id>` on
 the server. After the reset, the server accepts the next identity that connects.
+From the second start of the CLI, a server can give another reason for the same
+fault, for example `invalid message`.
 
 **The refusal comes during a session.** The CLI prints the reason. Press Enter to
 stop.

@@ -60,8 +60,10 @@ def check_tls(host, port):
 class Client(HiveMessageBusClient):
     """A client that knows why a connection ended.
 
-    It stops when the server gives a reason that a new connection cannot
-    change.
+    It stops when the server refuses it a second time and took nothing from it
+    in between. The reason can change from one refusal to the next: a server
+    can replace it with "invalid message", and the KKpsk0 and XXpsk2
+    handshakes fail with different reasons.
     """
 
     def __init__(self, *args, **kwargs):
@@ -70,7 +72,9 @@ class Client(HiveMessageBusClient):
         self.close_code = None
         self.close_reason = ""
         self.refused = False
-        self._policy_close = None  # the reason, until the server answers
+        # of the closes with 1008, until the server answers
+        self._refusals = 0
+        self._refusal_reasons = []
         self._pong = None
         self._answer = Event()
         self._closed = Event()
@@ -92,13 +96,21 @@ class Client(HiveMessageBusClient):
         code, reason = args[1:3] if len(args) > 2 else (None, None)
         self.close_code = code
         self.close_reason = reason or ""
-        if code == self.AUTH_REJECTED_CLOSE_CODE and reason:
-            self.refused = (CLIENT_KEY_REFUSED in reason
-                            or reason == self._policy_close)
-            self._policy_close = reason
+        if code == self.AUTH_REJECTED_CLOSE_CODE:
+            self._refusals += 1
+            if reason and reason not in self._refusal_reasons:
+                self._refusal_reasons.append(reason)
+            self.refused = (self._refusals > 1
+                            or CLIENT_KEY_REFUSED in self.close_reason)
         super().on_close(*args)
-        if self.refused and not self._auth_rejected:
-            self.latch_refusal(reason)
+        if code == self.AUTH_REJECTED_CLOSE_CODE and self._refusal_reasons:
+            reasons = "; ".join(self._refusal_reasons)
+            if self._auth_rejected:  # the library keeps the last reason only
+                self._auth_rejected = reasons
+            elif self.refused:
+                self.latch_refusal(reasons)
+        elif self.refused and not self._auth_rejected:
+            self.latch_refusal("the server gave no reason")
         self._closed.set()
         self._answer.set()
 
@@ -125,7 +137,8 @@ class Client(HiveMessageBusClient):
                 return False
         if self._closed.wait(CLOSE_TIME):
             return False
-        self._policy_close = None
+        self._refusals = 0
+        self._refusal_reasons = []
         return True
 
 
@@ -144,15 +157,21 @@ def refusal(reason):
     line = f"HiveMind refused this client: {reason}"
     if "forget-server" in reason:
         return line
-    if "too many failed handshakes" in reason:
-        return (f"{line}. Check the password, then wait 60 seconds (the "
-                f"default of the server) before you try again.")
     if CLIENT_KEY_REFUSED in reason:
-        return (f"{line}. The server accepts only the identity that used this "
-                f"access key first. Use a new access key for this application, "
-                f"or run 'hivemind-core reset-noise-pin <client id>' on the "
-                f"server.")
-    return f"{line}. Check the access key and the password."
+        line += (". The server accepts only the identity that used this "
+                 "access key first. ")
+    else:
+        line += ". Check the access key and the password."
+        if "invalid api key" in reason or "the password is wrong" in reason:
+            return line
+        line += (" If another application uses this access key, the server "
+                 "accepts only that application. ")
+    line += ("Use a new access key for this application, or run "
+             "'hivemind-core reset-noise-pin <client id>' on the server.")
+    if "too many failed handshakes" in reason:
+        line += (" Then wait 60 seconds (the default of the server) before "
+                 "you try again.")
+    return line
 
 
 class JarbasCliTerminal(Thread):
@@ -294,7 +313,7 @@ class JarbasCliTerminal(Thread):
 
     def handle_early_close(self):
         # 1008 ends an attempt with a wrong password too, and the client stops
-        # at the second one with the same reason
+        # at the second one
         if (self.bus.close_reason
                 and self.bus.close_code != self.bus.AUTH_REJECTED_CLOSE_CODE):
             self.notice_once(lost(self.bus.close_reason))
