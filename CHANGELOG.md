@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.5a1](https://github.com/JarbasHiveMind/HiveMind-cli/tree/1.0.5a1) (2026-12-24)
+
+[Full Changelog](https://github.com/JarbasHiveMind/HiveMind-cli/compare/1.0.4a2...1.0.5a1)
+
+**Merged pull requests:**
+
+- fix: one clear line for each fault [\#55](https://github.com/JarbasHiveMind/HiveMind-cli/pull/55) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.4a2](https://github.com/JarbasHiveMind/HiveMind-cli/tree/1.0.4a2) (2026-12-23)
 
 [Full Changelog](https://github.com/JarbasHiveMind/HiveMind-cli/compare/1.0.4a1...1.0.4a2)
