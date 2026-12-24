@@ -58,7 +58,7 @@ def cli(tmp_path, monkeypatch, capsys):
     A step is a line, or a function that runs before the next line. After the
     last step comes the end of the input.
     """
-    buses, opened = [], []
+    buses, opened, accepted, retries = [], [], [], []
 
     class Client(hivemind_cli_terminal.Client):
         def __init__(self, *args, **kwargs):
@@ -68,6 +68,16 @@ def cli(tmp_path, monkeypatch, capsys):
         def on_open(self, *args):
             opened.append(1)
             super().on_open(*args)
+
+        def server_answers(self):
+            answers = super().server_answers()
+            if answers:
+                accepted.append(1)
+            return answers
+
+        def wait_for_handshake(self, *args, **kwargs):
+            retries.append(kwargs.get("max_retries"))
+            super().wait_for_handshake(*args, **kwargs)
 
     monkeypatch.setattr(hivemind_cli_terminal, "Client", Client)
     monkeypatch.setattr(hivemind_cli_terminal, "NodeIdentity", lambda app_name: NodeIdentity(
@@ -110,6 +120,7 @@ def cli(tmp_path, monkeypatch, capsys):
         return codes[0], shown.out + shown.err
 
     run.buses, run.opened = buses, opened
+    run.accepted, run.retries = accepted, retries
     yield run
     for bus in buses:
         bus.close()
@@ -174,6 +185,8 @@ def test_a_wrong_password_stops_the_cli_and_names_the_wait(start_hive, cli):
         # the client can connect again before the CLI reads the cause
         assert len(cli.opened) <= 2
     assert "wait 60 seconds" in shown
+    # more retries would keep a user without a server waiting for its line
+    assert set(cli.retries) == {1}
 
 
 def test_a_server_with_no_tls_is_named(cli, monkeypatch):
@@ -205,7 +218,7 @@ def _disconnect(hive, code, reason):
 
 
 def test_an_access_key_of_another_application_gets_the_reason_and_the_repair(
-        start_hive, cli, tmp_path):
+        start_hive, cli, tmp_path, capsys):
     hive = start_hive()
     other = HiveMessageBusClient(
         ACCESS_KEY, host="ws://127.0.0.1", port=hive.port, password=PASSWORD,
@@ -215,6 +228,7 @@ def test_an_access_key_of_another_application_gets_the_reason_and_the_repair(
         _until(hive.connected_peers)
     finally:
         other.close()
+    capsys.readouterr()  # the log of the other application
 
     # the server gives other reasons from the second start: the client then
     # knows the key of the server, and starts with KKpsk0
@@ -282,6 +296,23 @@ def test_a_lost_connection_and_the_new_one_are_shown(start_hive, cli, reason, li
     assert heard.is_set()
     assert [shown.count(text) for text in (line, "connected to HiveMind again")] == [1, 1]
     assert shown.index(line) < shown.index("connected to HiveMind again")
+
+
+def test_a_refusal_counts_from_the_last_answer_of_the_server(start_hive, cli):
+    hive = start_hive()
+    heard = threading.Event()
+    hive.agent_protocol.bus.once(QUESTION, lambda message: heard.set())
+
+    def drop():
+        cli.buses[0].retry = 0.1
+        connections = len(cli.accepted)
+        _disconnect(hive, 1008, "invalid message")
+        _until(lambda: len(cli.accepted) > connections)
+
+    code, shown = cli(hive.port, drop, drop, "question", lambda: heard.wait(15))
+    assert code == 0, shown
+    assert heard.is_set()
+    assert "refused" not in shown
 
 
 def test_a_key_that_the_server_removes_is_a_refusal(start_hive, cli):
