@@ -290,14 +290,18 @@ def test_a_key_that_the_server_removes_is_a_refusal(start_hive, cli):
     assert "'invalid api key'" not in shown
 
 
-def test_the_cli_waits_for_a_server_that_starts_later(start_hive, cli):
+def test_the_cli_waits_for_a_server_that_starts_later(start_hive, cli, monkeypatch):
     with socket.create_server(("127.0.0.1", 0)) as unused:
         port = unused.getsockname()[1]
-    late = threading.Thread(
-        target=lambda: (time.sleep(8), start_hive(port=port)), daemon=True)
-    late.start()
+    notice = hivemind_cli_terminal.JarbasCliTerminal.notice
+
+    def notice_and_start(self, text):
+        notice(self, text)
+        if text.startswith("no connection"):
+            start_hive(port=port)
+
+    monkeypatch.setattr(hivemind_cli_terminal.JarbasCliTerminal, "notice", notice_and_start)
     code, shown = cli(port)
-    late.join(15)
     assert code == 0
     assert shown.count(f"no connection to ws://127.0.0.1:{port} yet") == 1
     assert "ask mycroft:" in shown
