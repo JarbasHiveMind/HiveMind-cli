@@ -92,6 +92,19 @@ quoted = [r[0].strip("`") for r in rows("docs/troubleshooting.md", "| Line |")]
 compare("printed lines", quoted,
         [q for q in quoted if any(re.sub(r"<[^>]+>", "\0", q) in s for s in strings)])
 
+# printed lines and exit codes that the usage page quotes
+usage = page("docs/usage.md")
+printed = ["ask mycroft:", " Mycroft:", "You > ", "Mycroft > ", "Input > ",
+           "WARNING: curses interface not available",
+           "You did not specify a host to connect",
+           "scan for node and attempt to connect? y/n:",
+           "Found HiveMind node:", "failed to connect:"]
+compare("usage lines", [t for t in printed if t.strip() in usage],
+        [t for t in printed if any(t in s for s in strings)])
+# a run with no exit() call ends with 0, a text argument of exit() is not a code
+codes = {str(c.args[0].value) for c in calls(main, "exit") if isinstance(c.args[0], ast.Constant)} | {"0"}
+compare("exit codes", {r[0].strip("`") for r in rows("docs/usage.md", "| Code |")}, codes)
+
 # identity name, in the source and in each command of the pages
 app = next(k.value.value for call in calls(init, "NodeIdentity") for k in call.keywords
            if k.arg == "app_name")

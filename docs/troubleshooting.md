@@ -15,7 +15,7 @@ server shows it.
 | :--- | :--- |
 | `Invalid host, please specify a protocol` | [Server address](#the-server-address-has-no-protocol) |
 | `no connection to <host>:<port> yet` | [No connection](#no-connection) |
-| `connection error:` | [Certificate](#the-certificate-is-not-accepted) |
+| `connection error:` | [Connection error](#connection-error) |
 | `no TLS connection to` | [TLS](#the-server-has-no-tls) |
 | `HiveMind refused this client:` | [Refusal](#the-server-refuses-the-client) |
 | `HiveMind denied` | [Denied message](#the-server-denies-a-message) |
@@ -42,10 +42,14 @@ The CLI continues to try. Press Ctrl+C to stop it.
 2. Make sure that `--port` is correct, and that `--host` holds no port.
 3. Make sure that the firewall of the server permits the port.
 
-## The certificate is not accepted
+## Connection error
 
-A line with `connection error:` and `CERTIFICATE_VERIFY_FAILED` shows that the CLI does not accept the certificate of
-the server. For a self-signed certificate, add `--self-signed`.
+The line ends with the cause. With `--host`, the CLI continues to try. Press Ctrl+C to stop it.
+
+- `CERTIFICATE_VERIFY_FAILED` shows that the CLI does not accept the certificate of the server. For a self-signed
+  certificate, add `--self-signed`.
+- For another cause, for example a host name that does not resolve, correct the address in `--host` or the network.
+  See [No connection](#no-connection).
 
 ## The server has no TLS
 

@@ -75,7 +75,7 @@ The constructor raises `ConnectionError` when the server refuses the client or a
 | Method | What it does |
 | :--- | :--- |
 | `say(utterance)` | Sends one command |
-| `ask(utterance)` | Sends one command, or prints a line when there is no connection |
+| `ask(utterance)` | Sends one command, or prints a line when there is no connection. After the server refuses the client, it raises `ConnectionError`, and `run()` passes that error on. |
 | `speak(utterance)` | Shows one answer. Override it to use the answers in your program. |
 | `notice(text)` | Shows one line about the connection or about a refused message |
 

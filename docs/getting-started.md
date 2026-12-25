@@ -53,6 +53,9 @@ By default, the server listens on port 5678 without TLS. The log holds the line 
 
 ## 4. Install the CLI
 
+If you install the CLI on the server machine, use another terminal and another folder. `uv venv` creates `.venv` in the
+current folder.
+
 ```bash
 uv venv && source .venv/bin/activate
 uv pip install --prerelease=allow HiveMind-cli

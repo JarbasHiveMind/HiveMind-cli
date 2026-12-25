@@ -30,7 +30,8 @@ hivemind-cli --access-key <access_key> --host ws://<server_address> --no-curses
 
 ## Commands from a pipe
 
-The CLI stops with exit code `0` when its input ends. It does not wait for the answers. Keep the input open for the
+In plain mode, the CLI stops with exit code `0` when its input ends. The full screen interface does not stop at the
+end of the input, so use `--no-curses` with a pipe. The CLI does not wait for the answers. Keep the input open for the
 time that the connection and the answer need:
 
 ```bash
@@ -66,6 +67,8 @@ uv pip install --prerelease=allow hivemind-presence zeroconf
 uv pip install zeroconf
 ```
 
+The prerelease is necessary because `hivemind-core` cannot import the stable release of `hivemind-presence`.
+
 The scan uses `wss://` for a server that announces TLS, and `ws://` for other servers. With `hivemind-presence` older
 than 0.0.8a1 on the client, an mDNS result has no TLS information. In that case, give `--host`.
 
@@ -73,7 +76,7 @@ than 0.0.8a1 on the client, an mDNS result has no TLS information. In that case,
 
 | Code | When |
 | :--- | :--- |
-| `0` | The input ends, or you press Ctrl+C during a session |
+| `0` | The input ends in plain mode, or you press Ctrl+C during a session |
 | `1` | A fault stops the CLI: an address with no protocol, no password, a refusal or no TLS. Also Ctrl+C while the CLI connects to `--host`. |
 | `2` | `--access-key` is missing, you decline the scan, or the scan connects to no server |
 
