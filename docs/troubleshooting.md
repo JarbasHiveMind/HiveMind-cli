@@ -61,7 +61,7 @@ The CLI prints the reason and stops with exit code `1`. When the refusal comes d
 | `invalid api key` | Copy the access key that `add-client` printed. A key is valid only for the server that made it. |
 | `the password is wrong` | Copy the password that `add-client` printed, and give it with `--password` or `set-identity`. |
 | `client Noise static key contradicts the pinned key` | Another application or an earlier installation used this access key. Add another client, or clear the pin. |
-| `too many failed handshakes` | By default, the server refuses a key after 5 failed handshakes in 60 seconds. Correct the cause, wait 60 seconds and start again. |
+| `too many failed handshakes` | By default, the server refuses a key after 5 failed handshakes in 60 seconds. Correct the cause, wait 60 seconds and start again. With a correct password, another application that uses the key can be the cause. |
 | `does not match the pinned key` | The server key changed. See below. |
 
 To clear the pin of a client, run this command on the server. The server then accepts the next identity that connects.
@@ -96,7 +96,8 @@ time.
 
 ## The connection is lost
 
-The CLI tries to connect again by itself. It does not send a command that you type in that time, and prints
+The CLI tries to connect again by itself. When the server gives a reason for the loss, the line shows it. The CLI
+does not send a command that you type in that time, and prints
 `not sent: there is no connection to HiveMind`. Type the command again after `connected to HiveMind again`.
 
 ## No answer

@@ -4,7 +4,7 @@
 covers: the reading order of the docs and one line for each page
 source: docs/
 generated: no
-verify: diff <(ls docs/*.md | grep -v index.md | xargs -n1 basename | sort) <(grep -o '([a-z0-9-]*\.md)' docs/index.md | tr -d '()' | sort -u)
+verify: python3 docs/check_examples.py
 see: ../README.md
 -->
 
@@ -18,7 +18,8 @@ hivemind-client --app hivemind-cli set-identity --key <access_key> --password <p
 hivemind-cli --access-key <access_key> --host ws://<server_address>
 ```
 
-The server part comes first. Read [Getting started](getting-started.md).
+The prerelease is necessary because the stable release has no `hivemind-cli` command. The server part comes first.
+Read [Getting started](getting-started.md).
 
 ## Pages
 
@@ -26,7 +27,7 @@ The server part comes first. Read [Getting started](getting-started.md).
 | :--- | :--- |
 | [Getting started](getting-started.md) | A local server, a client entry, the identity and the first answer |
 | [Configuration](configuration.md) | Command options, TLS and the identity file |
-| [Usage](usage.md) | Plain mode in scripts, SSH sessions and the local network scan |
-| [Architecture](architecture.md) | The messages that go over the connection |
-| [Troubleshooting](troubleshooting.md) | What each error message means and how to repair it |
-| [Development](development.md) | Run the tests, and what CI runs |
+| [Usage](usage.md) | Plain mode, pipes, SSH sessions, the network scan and exit codes |
+| [Architecture](architecture.md) | The messages, the connection and the Python classes |
+| [Troubleshooting](troubleshooting.md) | What each line of the CLI means and how to repair the fault |
+| [Development](development.md) | How to run the tests, and what CI runs |
