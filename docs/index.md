@@ -27,7 +27,7 @@ Read [Getting started](getting-started.md).
 | :--- | :--- |
 | [Getting started](getting-started.md) | A local server, a client entry, the identity and the first answer |
 | [Configuration](configuration.md) | Command options, TLS and the identity file |
-| [Usage](usage.md) | Plain mode, pipes, SSH sessions, the network scan and exit codes |
+| [Usage](usage.md) | Plain mode, pipes, the network scan and exit codes |
 | [Architecture](architecture.md) | The messages, the connection and the Python classes |
 | [Troubleshooting](troubleshooting.md) | What each line of the CLI means and how to repair the fault |
 | [Development](development.md) | How to run the tests, and what CI runs |
