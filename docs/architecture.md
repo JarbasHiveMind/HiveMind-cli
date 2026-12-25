@@ -1,169 +1,95 @@
-# Architecture
+# Messages, connection and classes
 
-This page is for developers who want to understand the HiveMind client protocol
-by reading the simplest implementation. HiveMind CLI is that implementation. It
-has no audio pipeline and no wake-word engine, only the raw connection and
-message exchange.
+<!-- agent-hint
+covers: the messages that the CLI sends and shows, the connection steps and the Python classes
+source: hivemind_cli_terminal/__init__.py, hivemind_cli_terminal/__main__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: troubleshooting.md
+-->
 
----
+This page is for people who want to write their own client, or use the terminal classes from Python.
 
-## Component map
+## Messages
 
-```
-┌─────────────────────────────────┐
-│          hivemind-cli           │
-│                                 │
-│  JarbasCliTerminal              │
-│  (or JarbasCursesTerminal)      │
-│         │                       │
-│         │ HiveMessageBusClient  │
-│         │  (hivemind_bus_client)│
-└─────────┼───────────────────────┘
-          │  WebSocket (ws:// or wss://)
-          │
-┌─────────┼───────────────────────┐
-│         │   HiveMind-core       │
-│    HiveMind node                │
-│         │                       │
-│    OVOS MessageBus bridge       │
-│         │                       │
-│    Skills / Intent engine       │
-└─────────────────────────────────┘
+```mermaid
+sequenceDiagram
+    participant C as hivemind-cli
+    participant S as hivemind-core
+    participant O as OpenVoiceOS
+    C->>S: recognizer_loop:utterance
+    S->>O: the same message, if the client may send it
+    O->>S: speak
+    S->>C: speak
 ```
 
----
+| Direction | Message type | What the CLI does |
+| :--- | :--- | :--- |
+| to the server | `recognizer_loop:utterance` | Sends each command that you type |
+| from the server | `speak` | Shows the text in `data["utterance"]` |
+| from the server | `hive.policy.denied` | Shows why the server refused a message |
+
+A command goes as `{"utterances": [text], "lang": "en-us"}` with the context `{"destination": "hive"}`.
 
 ## Connection
 
-`JarbasCliTerminal.__init__` calls `HiveMessageBusClient(access_key, host, port,
-password, self_signed)` from `hivemind_bus_client`. The client library handles the
-WebSocket handshake, access-key authentication, and optional TLS certificate
-validation. `bus.connect()` blocks until the handshake completes.
+The CLI uses `HiveMessageBusClient` from
+[hivemind-bus-client](https://github.com/JarbasHiveMind/hivemind-websocket-client). The library does the handshake,
+the encryption, the server key pin and the reconnection after a loss. The `Client` class of the CLI is a subclass
+that keeps the reason of a closed connection.
 
-With `--host`, the client waits for the server without a limit. The local-network
-scan uses the same constructor with the address that it found, and passes
-`handshake_max_retries=1`. If the handshake then fails, the constructor closes the
-bus and raises, and the scan tries the next server.
+1. For `wss://`, the CLI examines that the server answers with TLS.
+2. The client does the handshake.
+3. The CLI sends two WebSocket pings and waits for the answers. A server can refuse a client after the handshake, and
+   these pings let the refusal arrive first.
 
-A program can pass a connected `bus` object. The constructor then skips this step
-and uses that connection.
+The result of these steps and of the session is one of these:
 
-```python
-self.bus = HiveMessageBusClient(access_key, host=host, port=port,
-                                password=password, self_signed=self_signed)
-self.bus.connect(handshake_max_retries=handshake_max_retries)
-```
+- When the server is down, the CLI prints a line and continues to try.
+- When the server refuses the client, the CLI prints the reason and stops.
+- After a lost connection, the client connects again. The CLI prints one line for the loss and one line when the
+  connection is back.
 
----
+A network scan tries each server with one handshake retry, and then goes to the next server.
 
-## Sending an utterance
+## Python classes
 
-`JarbasCliTerminal.say(utterance)` wraps the text in an OVOS `Message` and emits
-it on the bus:
+`JarbasCliTerminal` is the plain interface. `JarbasCursesTerminal` is a subclass with the full screen interface. When
+`curses` is not available, both names are the plain class. The constructor connects. `run()` reads typed lines.
 
-```python
-self.bus.emit(Message(
-    "recognizer_loop:utterance",
-    {"utterances": [utterance], "lang": self.lang},
-    {"destination": "hive"}
-))
-```
+| Parameter | Default | Effect |
+| :--- | :--- | :--- |
+| `access_key` | `None` | Access key of the client |
+| `host` | `"wss://127.0.0.1"` | Server address with the protocol |
+| `port` | `5678` | Server port |
+| `password` | `None` | Password of the client. `None` reads the identity. |
+| `self_signed` | `False` | Accept a self-signed TLS certificate |
+| `lang` | `"en-us"` | Language that each command carries |
+| `bus` | `None` | A connected client that the terminal uses as it is |
+| `identity` | `None` | A `NodeIdentity`. `None` uses the identity of the app `hivemind-cli`. |
+| `handshake_max_retries` | `None` | `None` waits for a server that is down. A number sets a limit. |
 
-Key points:
+The constructor raises `ConnectionError` when the server refuses the client or a `wss://` server has no TLS. It raises
+`RuntimeError` when there is no password, or when a retry limit ends with no handshake.
 
-- **Message type** is `recognizer_loop:utterance`, the same message type the OVOS
-  voice pipeline produces after STT. The hive receives this and processes it the
-  same way it processes a spoken utterance. No HiveMind-specific message type is
-  needed.
-- **`lang`** defaults to `"en-us"`. No CLI flag overrides it. The
-  `JarbasCliTerminal.__init__` signature accepts a `lang` parameter for
-  programmatic use.
-- **`destination: hive`** is a context marker only. Nothing in the client branches
-  on it: `HiveMessageBusClient.emit` sends every BUS message upstream.
+| Method | What it does |
+| :--- | :--- |
+| `say(utterance)` | Sends one command |
+| `ask(utterance)` | Sends one command, or prints a line when there is no connection. After the server refuses the client, it raises `ConnectionError`, and `run()` passes that error on. |
+| `speak(utterance)` | Shows one answer. Override it to use the answers in your program. |
+| `notice(text)` | Shows one line about the connection or about a refused message |
 
-This is the minimal HiveMind client action: construct a `recognizer_loop:utterance`
-Message and emit it. Every voice satellite does the same
-thing, with audio-derived text instead of keyboard-derived text.
+## Your own client
 
----
+A client of this kind does four things:
 
-## Receiving a response
+1. Create `HiveMessageBusClient` with the server address, the access key, the password and a `NodeIdentity` that has
+   the name of your application. Then call `connect()`.
+2. Register a handler with `on_mycroft("speak", handler)`.
+3. Send `Message("recognizer_loop:utterance", {"utterances": [text], "lang": "en-us"})` with `emit()`.
+4. Do step 3 for each command.
 
-After connecting, the constructor registers one handler:
-
-```python
-self.bus.on_mycroft("speak", self.handle_speak)
-```
-
-`on_mycroft` listens for OVOS bus messages of type `speak` that originate from the
-hive. When a skill calls `self.speak(text)` on the server side, the hive emits a
-`speak` message that travels back over the WebSocket to the client. The handler
-extracts `message.data["utterance"]` and renders it.
-
-In plain mode (`JarbasCliTerminal`):
-
-```python
-def speak(self, utterance):
-    print(" Mycroft:", utterance)
-```
-
-In curses mode (`JarbasCursesTerminal`):
-
-```python
-def speak(self, utterance):
-    self.msg_box.addstr(f"Mycroft > {utterance} \n")
-    self._refresh()
-```
+`hivemind_cli_terminal/__main__.py` reads the command options and runs the scan.
 
 ---
-
-## The curses UI
-
-`JarbasCursesTerminal.run()` calls `curses.wrapper(self._run_curses_gui)`, which
-sets up three windows:
-
-| Window | Position | Role |
-|---|---|---|
-| `header_box` | top row | Displays the platform identifier string. |
-| `msg_box` | rows 1 … height-4 | Scrollable conversation history (`scrollok=True`). |
-| `input_box` | bottom 3 rows | `Input > ` prompt, using `getstr()` for one line at a time. |
-
-`curses.echo()` is set so typed characters appear on screen. After each `getstr()`
-call, the input is decoded from bytes to UTF-8, echoed into `msg_box` as
-`You > <utterance>`, and passed to `ask()`, which calls `say()` and prints a line
-when there is no connection.
-
-Incoming `speak` messages are handled in a separate thread (the `HiveMessageBusClient`
-event loop) and update `msg_box` directly. `_refresh()` is called after every write.
-
----
-
-## Platform identifier
-
-Both terminal classes carry a `platform` class attribute:
-
-```python
-JarbasCliTerminal.platform    = "JarbasCliTerminalV0.5"
-JarbasCursesTerminal.platform = "JarbasCursesTerminalV0.5"
-```
-
-The curses interface shows this string in its header. The client does not send it
-to the server.
-
----
-
-## Why this matters for building your own client
-
-The core of a HiveMind client is five lines:
-
-1. Instantiate `HiveMessageBusClient` with credentials.
-2. Call `bus.connect()`.
-3. Register `bus.on_mycroft("speak", handler)` for responses.
-4. Emit `Message("recognizer_loop:utterance", {"utterances": [text], "lang": lang}, {"destination": "hive"})`.
-5. Loop.
-
-Audio satellites add STT before step 4 and TTS after step 3. Everything else is
-the same. Reading this codebase first makes those satellites easier to follow.
-
----
-[← Configuration](configuration.md) · [Home](index.md) · [Usage →](usage.md)
+[← Usage](usage.md) · [Home](index.md) · [Next →](troubleshooting.md)

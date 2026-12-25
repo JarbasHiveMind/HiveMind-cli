@@ -1,118 +1,98 @@
-# Getting Started
+# Get the first answer
 
-This page walks you from zero to a working HiveMind CLI session. You need:
+<!-- agent-hint
+covers: the path from an empty machine to an answer in hivemind-cli against a local hivemind-core
+source: hivemind_cli_terminal/__main__.py, hivemind_cli_terminal/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: configuration.md
+-->
 
-- A machine running [HiveMind-core](https://github.com/JarbasHiveMind/HiveMind-core)
-  (the hive server).
-- A second machine (or the same machine) where you will run the CLI. No microphone,
-  no speaker, no special hardware.
+This page starts a server, adds a client, stores the identity and connects. The server and the client can be the same
+machine. In that case, use `127.0.0.1` as the server address.
 
----
-
-## 1. Install
-
-```bash
-pip install HiveMind-cli
-```
-
-Verify the entry point is available:
+## 1. Install the server
 
 ```bash
-hivemind-cli --help
+uv venv && source .venv/bin/activate
+uv pip install --prerelease=allow hivemind-core
 ```
 
----
+The prerelease is necessary because the stable release of `hivemind-core` has no `add-client --allow` option.
 
-## 2. Get an access key
+`hivemind-core` sends commands to an OpenVoiceOS message bus at `127.0.0.1:8181`. To get answers, run
+[OpenVoiceOS](https://github.com/OpenVoiceOS/ovos-core) with its skills on the server machine. Without it, the CLI
+connects, but the server refuses each command.
 
-Credentials are issued on the **server** side. SSH into the machine running
-HiveMind-core and run:
+## 2. Add a client
+
+A client can send no message type until you permit it.
 
 ```bash
-hivemind-core add-client
+hivemind-core add-client --name my-cli --allow recognizer_loop:utterance
 ```
 
-The command prints an **Access Key** and a **Password**. Copy both. You will pass
-them to the CLI.
+The output holds these lines:
 
----
+```text
+Node ID: <node_id>
+Admin Privileges: False
+Friendly Name: my-cli
+Access Key: <access_key>
+Password: <password>
+Allowed Message Types: recognizer_loop:utterance
+```
 
-## 3. Connect
+## 3. Start the server
 
 ```bash
-hivemind-cli \
-  --access-key <your-access-key> \
-  --password <your-password> \
-  --host wss://192.168.1.10
+hivemind-core listen
 ```
 
-Replace `192.168.1.10` with the IP or hostname of your hive node. Use `wss://` for
-TLS connections (the default HiveMind-core setup) or `ws://` for plain WebSocket
-(local testing without TLS).
+By default, the server listens on port 5678 without TLS. The log holds the line `ws listener started`.
 
-The host **must** include the protocol prefix. If you omit it the CLI exits with a
-hint:
+## 4. Install the CLI
 
-```
-Invalid host, please specify a protocol
-ws://192.168.1.10 or wss://192.168.1.10
+If you install the CLI on the server machine, use another terminal and another folder. `uv venv` creates `.venv` in the
+current folder.
+
+```bash
+uv venv && source .venv/bin/activate
+uv pip install --prerelease=allow HiveMind-cli
 ```
 
-If you omit `--host` entirely, the CLI asks whether to scan the local network for a
-HiveMind node via UDP broadcast:
+The prerelease is necessary because the stable release of `HiveMind-cli` has no `hivemind-cli` command. The install
+also gives the `hivemind-client` command.
 
+## 5. Store the identity
+
+Use the app name `hivemind-cli`.
+
+```bash
+hivemind-client --app hivemind-cli set-identity \
+  --key <access_key> --password <password> --host <server_address>
 ```
-You did not specify a host to connect
-scan for node and attempt to connect? y/n:
+
+The output ends with `identity saved:` and the path of the file, `~/.config/hivemind/hivemind-cli/_identity.json`.
+
+The CLI takes the password from this file. It does not take the access key or the server address from it. Give
+`--access-key` and `--host` on each start.
+
+## 6. Connect
+
+```bash
+hivemind-cli --access-key <access_key> --host ws://<server_address>
 ```
+
+The CLI opens a text screen with the title `=== JarbasCursesTerminalV0.5 ===` and an `Input >` line. Type a command
+and press Enter. The screen shows your command and then the answer:
+
+```text
+You > <your command>
+Mycroft > <answer>
+```
+
+To stop, press Ctrl+C.
 
 ---
-
-## 4. Send your first utterance
-
-Once connected you see the curses interface:
-
-```
-=== JarbasCursesTerminalV0.5 ===
-Input >
-```
-
-Type any utterance and press **Enter**:
-
-```
-Input > what time is it
-```
-
-The hive processes the utterance and speaks the response back. It appears in the
-message pane:
-
-```
-You > what time is it
-Mycroft > It's 3:45 PM.
-```
-
-You are now talking to your hive.
-
----
-
-## 5. Exit
-
-Press **Ctrl-C** to disconnect and exit.
-
----
-
-## What just happened
-
-1. The CLI connected to the hive over WebSocket using your access key and password.
-2. Your typed line was wrapped in a `recognizer_loop:utterance` HiveMessage and
-   sent to the hive.
-3. The hive ran intent matching and skill execution on the server side.
-4. The skill's `speak()` call produced a `speak` message that traveled back over
-   the WebSocket.
-5. The CLI rendered it in the message pane.
-
-No audio ever left your machine. See [Architecture](architecture.md) for the full
-picture of what happens on the wire.
-
----
-[Home](index.md) · [Configuration →](configuration.md)
+[Home](index.md) · [Next →](configuration.md)

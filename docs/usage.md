@@ -1,132 +1,84 @@
-# Usage
+# Plain mode, pipes and the network scan
 
-Practical recipes for common scenarios.
+<!-- agent-hint
+covers: the two interfaces, pipes, the local network scan and exit codes
+source: hivemind_cli_terminal/__main__.py, hivemind_cli_terminal/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: architecture.md
+-->
 
----
+This page shows how to use the CLI in a terminal, in a script and without a known server address.
 
-## Testing a skill
+## Full screen interface
 
-Connect to the hive and exercise the skill interactively:
+By default, the CLI shows a title line, the conversation and an `Input >` line. Your commands show as `You > <text>`,
+and answers show as `Mycroft > <text>`. After the screen opens, lines about the connection show in the conversation.
+This interface does not send an empty line.
 
-```bash
-hivemind-cli --access-key <key> --password <pw> --host wss://192.168.1.10
-```
+## Plain mode
 
-Type utterances that target the skill. The hive runs intent matching server-side.
-You see the response immediately without needing audio hardware on the client.
+`--no-curses` prints `ask mycroft:` and then reads one command for each line. An answer shows as ` Mycroft: <text>`.
+Use it over a limited terminal or in a script. Lines about the connection go to standard error.
 
-This gives a quick feedback loop for skill development, with no microphone
-accuracy issues and no TTS delay: only the intent match and the response.
-
----
-
-## Debugging the message bus
-
-Use `--no-curses` to get line-by-line output that you can grep or redirect:
-
-```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses 2>&1 | tee session.log
-```
-
-Each `speak` response appears on its own line. You can correlate utterances with
-responses by reading the log sequentially.
-
-To watch only the responses:
+When the Python `curses` module is not available, the CLI prints `WARNING: curses interface not available` and uses
+plain mode.
 
 ```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses | grep "Mycroft:"
+hivemind-cli --access-key <access_key> --host ws://<server_address> --no-curses
 ```
 
----
+## Commands from a pipe
 
-## Headless / SSH use
-
-The curses UI works on most SSH sessions as long as the remote terminal advertises a
-proper `TERM`. If you are on a constrained connection or a dumb terminal, disable it:
+In plain mode, the CLI stops with exit code `0` when its input ends. The full screen interface does not stop at the
+end of the input, so use `--no-curses` with a pipe. The CLI does not wait for the answers. Keep the input open for the
+time that the connection and the answer need:
 
 ```bash
-ssh user@server
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses
+(echo "what time is it"; sleep 10) | hivemind-cli \
+  --access-key <access_key> --host ws://<server_address> --no-curses
 ```
 
-`--no-curses` + `ws://127.0.0.1` is the recommended combination when running the
-CLI on the same machine as HiveMind-core (e.g. for local integration testing).
+To keep the CLI in operation between logins, start it in `tmux` or `screen`.
 
----
+## Find a server on the network
 
-## Piping / scripting
+Without `--host`, the CLI asks:
 
-Send a fixed utterance and capture the response:
-
-```bash
-printf "what is the weather today\n" \
-  | hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses
-```
-
-Send a list of utterances from a file and record all responses:
-
-```bash
-hivemind-cli --access-key <key> --host ws://127.0.0.1 --no-curses \
-  < test_utterances.txt \
-  > responses.txt
-```
-
-The process stops with exit code `0` when the piped input runs out. Lines about
-the connection go to stderr, so they are not in `responses.txt`.
-
-Automated regression test pattern:
-
-```bash
-#!/bin/bash
-set -e
-hivemind-cli --access-key "$HM_KEY" --host ws://127.0.0.1 --no-curses \
-  < expected_inputs.txt \
-  | diff - expected_outputs.txt
-```
-
----
-
-## Local-network discovery
-
-If you do not know the host address, omit `--host` and let the CLI scan:
-
-```bash
-hivemind-cli --access-key <key> --password <pw>
-```
-
-```
+```text
 You did not specify a host to connect
-scan for node and attempt to connect? y/n: y
-Found HiveMind node: ws://192.168.1.10:5678
+scan for node and attempt to connect? y/n:
 ```
 
-The CLI connects to the first node it can authenticate against and starts the
-terminal. This uses `hivemind_presence.LocalDiscovery` (UDP broadcast on the local
-subnet) and requires the hive node to have presence/discovery enabled.
+An answer that starts with `y` starts the scan. The CLI prints `Found HiveMind node:` with the address and tries to
+connect. When a connection fails, it prints `failed to connect:` with the reason and tries the next server. It keeps
+the first server that connects. When the scan ends without a connection, the CLI stops with exit code `2`.
 
----
+Each server that the CLI tries gets your access key. On a network that you do not trust, give `--host`.
 
-## Accessibility: a keyboard-only interface
-
-HiveMind CLI needs no audio hardware:
-
-- Full keyboard operation.
-- Screen-reader compatible in `--no-curses` mode (plain stdout).
-- Works over SSH, so it runs on any device that can open a shell.
-- Latency is network and intent processing only, with no STT/TTS round trip.
-
-For users who prefer text over audio, or in situations where audio is impractical,
-such as open offices, noisy environments, or hearing impairments, the CLI gives a
-full interface to all hive skills.
-
-To use it as a persistent assistant in a terminal multiplexer:
+The scan finds only a server that announces itself. A default server announces itself with mDNS when
+[HiveMind-presence](https://github.com/JarbasHiveMind/HiveMind-presence) is installed with it. mDNS needs the
+`zeroconf` package on both machines:
 
 ```bash
-# inside a tmux or screen session
-hivemind-cli --access-key <key> --password <pw> --host wss://192.168.1.10
+# on the server, then start hivemind-core again
+uv pip install --prerelease=allow hivemind-presence zeroconf
+# on the client
+uv pip install zeroconf
 ```
 
-The session persists across disconnects as long as the multiplexer session is alive.
+The prerelease is necessary because `hivemind-core` cannot import the stable release of `hivemind-presence`.
+
+The scan uses `wss://` for a server that announces TLS, and `ws://` for other servers. With `hivemind-presence` older
+than 0.0.8a1 on the client, an mDNS result has no TLS information. In that case, give `--host`.
+
+## Exit codes
+
+| Code | When |
+| :--- | :--- |
+| `0` | The input ends in plain mode, or you press Ctrl+C during a session |
+| `1` | A fault stops the CLI: an address with no protocol, no password, a refusal or no TLS. Also Ctrl+C while the CLI connects to `--host`. |
+| `2` | `--access-key` is missing, you decline the scan, or the scan connects to no server |
 
 ---
-[← Architecture](architecture.md) · [Home](index.md) · [Development & Testing →](development.md)
+[← Configuration](configuration.md) · [Home](index.md) · [Next →](architecture.md)
