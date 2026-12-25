@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.5a2](https://github.com/JarbasHiveMind/HiveMind-cli/tree/1.0.5a2) (2026-12-25)
+
+[Full Changelog](https://github.com/JarbasHiveMind/HiveMind-cli/compare/1.0.5a1...1.0.5a2)
+
+**Merged pull requests:**
+
+- docs: README, docs index, navigation and agent hints [\#50](https://github.com/JarbasHiveMind/HiveMind-cli/pull/50) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.5a1](https://github.com/JarbasHiveMind/HiveMind-cli/tree/1.0.5a1) (2026-12-24)
 
 [Full Changelog](https://github.com/JarbasHiveMind/HiveMind-cli/compare/1.0.4a2...1.0.5a1)
